@@ -747,5 +747,42 @@ int main(int argc, char *argv[]) {
         failed = 1;
     }
 
+    char edge_str[8];
+    int edge_str_ok = (kheiron_string(NULL, 4, "ab") == -1) &&
+                      (kheiron_string(edge_str, 0, "ab") == -1) &&
+                      (kheiron_string(edge_str, 4, NULL) == -1) &&
+                      (kheiron_string(edge_str, 4, "") == -1);
+    int edge_range_ok = (kheiron_range_u64(42, 42) == 42) &&
+                        (kheiron_range_u64(100, 50) == 100);
+    int edge_arr[4] = {1, 2, 3, 4};
+    int edge_shuffle_ok = (kheiron_shuffle(NULL, 4, sizeof(int)) == -1) &&
+                          (kheiron_shuffle(edge_arr, 0, sizeof(int)) == -1) &&
+                          (kheiron_shuffle(edge_arr, 1, sizeof(int)) == -1) &&
+                          (kheiron_shuffle(edge_arr, 4, 0) == -1);
+
+    kheiron_ctx_t dctx;
+    uint8_t dseed[32] = {7};
+    kheiron_ctx_init(&dctx, dseed, sizeof(dseed));
+    uint8_t info_a[64];
+    uint8_t info_b[64];
+    for (size_t i = 0; i < 64; i++) {
+        info_a[i] = (uint8_t)i;
+        info_b[i] = (uint8_t)i;
+    }
+    info_b[63] ^= 0x01;
+    uint8_t dk_a[32];
+    uint8_t dk_b[32];
+    int dk_res_a = kheiron_derive(&dctx, dk_a, sizeof(dk_a), info_a, sizeof(info_a));
+    int dk_res_b = kheiron_derive(&dctx, dk_b, sizeof(dk_b), info_b, sizeof(info_b));
+    int edge_derive_ok = (dk_res_a == 0) && (dk_res_b == 0) &&
+                         (kheiron_consttime_cmp(dk_a, dk_b, sizeof(dk_a)) != 0);
+    kheiron_ctx_wipe(&dctx);
+
+    int edge_ok = edge_str_ok && edge_range_ok && edge_shuffle_ok && edge_derive_ok;
+    printf("Edge Cases: %s\n", edge_ok ? "APROVADO" : "REPROVADO");
+    if (!edge_ok) {
+        failed = 1;
+    }
+
     return failed ? 1 : 0;
 }

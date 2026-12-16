@@ -6,3 +6,6 @@ examples/quickstart.exe
 *.o
 *.out
 *.exe
+tests/e2e_runner
+tests/e2e_runner_san
+tests/e2e_runner_scalar

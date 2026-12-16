@@ -469,6 +469,7 @@ static inline void kheiron_protect_memory(void *addr, size_t len) {
 
 static KHEIRON_THREAD_LOCAL uint32_t kheiron_state[16];
 static KHEIRON_THREAD_LOCAL int kheiron_initialized = 0;
+static KHEIRON_THREAD_LOCAL int kheiron_bist_passed = 0;
 static KHEIRON_THREAD_LOCAL size_t kheiron_bytes_generated = 0;
 #if defined(__unix__) || defined(__APPLE__) || defined(__HAIKU__)
 static pthread_once_t kheiron_atfork_once = PTHREAD_ONCE_INIT;
@@ -528,6 +529,20 @@ KHEIRON_API int kheiron_selftest(void) {
         }
     }
 
+    return 0;
+}
+
+static inline int kheiron_ensure_bist(void) {
+    if (kheiron_initialized == -1) {
+        return -1;
+    }
+    if (!kheiron_bist_passed) {
+        if (kheiron_selftest() != 0) {
+            kheiron_initialized = -1;
+            return -1;
+        }
+        kheiron_bist_passed = 1;
+    }
     return 0;
 }
 
@@ -621,6 +636,9 @@ static inline void kheiron_ctx_rotate(kheiron_ctx_t *ctx) {
 
 KHEIRON_API int kheiron_ctx_init(kheiron_ctx_t *ctx, const void *seed, size_t seed_len) {
     if (!ctx) {
+        return -1;
+    }
+    if (kheiron_ensure_bist() != 0) {
         return -1;
     }
 
@@ -763,11 +781,17 @@ KHEIRON_API int kheiron_derive(kheiron_ctx_t *ctx, void *out, size_t out_len, co
     kheiron_ctx_t temp_ctx;
     memcpy(&temp_ctx, ctx, sizeof(temp_ctx));
 
+    temp_ctx.state[14] ^= (uint32_t)((uint64_t)info_len & 0xFFFFFFFFULL);
+    temp_ctx.state[15] ^= (uint32_t)((uint64_t)info_len >> 32);
+
     const uint8_t *inf = (const uint8_t *)info;
     for (size_t i = 0; i < info_len; i++) {
-        size_t idx = 4 + ((i / 4) % 12);
+        size_t idx = 4 + ((i % 48) / 4);
         size_t shift = (i % 4) * 8;
         temp_ctx.state[idx] ^= ((uint32_t)inf[i] << shift);
+        if (((i + 1) % 48) == 0 && (i + 1) < info_len) {
+            kheiron_ctx_rotate(&temp_ctx);
+        }
     }
 
     kheiron_ctx_rotate(&temp_ctx);
@@ -786,8 +810,16 @@ KHEIRON_API int kheiron_reseed(const void *user_entropy, size_t len) {
         return -1;
     }
 
+    if (kheiron_initialized == -1) {
+        return -1;
+    }
+
     if (!kheiron_initialized) {
+        if (kheiron_ensure_bist() != 0) {
+            return -1;
+        }
         if (kheiron_init_state() != 0) {
+            kheiron_initialized = -1;
             return -1;
         }
     }
@@ -851,8 +883,7 @@ KHEIRON_API int kheiron_fill(void *buf, size_t len) {
     }
 
     if (!kheiron_initialized) {
-        if (kheiron_selftest() != 0) {
-            kheiron_initialized = -1;
+        if (kheiron_ensure_bist() != 0) {
             return -1;
         }
         if (kheiron_init_state() != 0) {
@@ -1073,8 +1104,7 @@ KHEIRON_API int kheiron_init(void) {
         return -1;
     }
     if (!kheiron_initialized) {
-        if (kheiron_selftest() != 0) {
-            kheiron_initialized = -1;
+        if (kheiron_ensure_bist() != 0) {
             return -1;
         }
         if (kheiron_init_state() != 0) {
