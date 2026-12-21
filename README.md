@@ -125,6 +125,7 @@ gcc -std=c99 -O3 -Wall -Wextra -Werror example.c -o example
 | `make bench` | Builds and executes the throughput/latency benchmark suite. |
 | `make stream` | Builds `bin/kheiron_stream` for external statistical test batteries (PractRand/TestU01). |
 | `make sanitizer` | Compiles and runs tests under ASan + UBSan (`-fsanitize=address,undefined`). |
+| `clang -fsanitize=fuzzer,address,undefined -I. fuzz/fuzz_kheiron.c -o fuzz_kheiron -lm -pthread` | Builds the continuous fuzzing harness (also executed in CI via `.github/workflows/fuzz.yml`). |
 | `make clean` | Removes all compiled binaries and build artifacts. |
 
 ---

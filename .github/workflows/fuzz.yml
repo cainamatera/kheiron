@@ -1,0 +1,24 @@
+name: Fuzzing
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Build and run libFuzzer
+        run: |
+          clang -std=c99 -O2 -g -fsanitize=fuzzer,address,undefined -Wall -Wextra -Wpedantic -Werror -Wno-c11-extensions -I. fuzz/fuzz_kheiron.c -o fuzz_kheiron -lm -pthread
+          ./fuzz_kheiron -max_total_time=15
+

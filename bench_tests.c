@@ -68,16 +68,8 @@ static int simulate_static_linkage(void) {
     return 0;
 }
 
-int main(int argc, char *argv[]) {
+static int run_bist_and_static_tests(void) {
     int failed = 0;
-    int is_strict = 0;
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--strict") == 0) {
-            is_strict = 1;
-        }
-    }
-
     int selftest_res = kheiron_selftest();
     printf("kheiron_selftest: %s\n", selftest_res == 0 ? "APROVADO" : "REPROVADO");
     if (selftest_res != 0) {
@@ -89,8 +81,12 @@ int main(int argc, char *argv[]) {
     if (static_link_res != 0) {
         failed = 1;
     }
+    return failed;
+}
 
 #if !defined(_WIN32) && !defined(_WIN64)
+static int run_fork_safety_tests(void) {
+    int failed = 0;
     int fork_ok = 0;
     int fds[2];
     if (pipe(fds) == 0) {
@@ -216,8 +212,15 @@ int main(int argc, char *argv[]) {
     if (!ctx_heap_fork_ok) {
         failed = 1;
     }
+    return failed;
+}
+#else
+static int run_fork_safety_tests(void) {
+    return 0;
+}
 #endif
 
+static int run_chi_square_test(int is_strict) {
     uint64_t n_samples = is_strict ? 10000000ULL : 100000ULL;
     double expected = (double)n_samples / 100.0;
     double chi2_threshold = 135.807;
@@ -251,11 +254,14 @@ int main(int argc, char *argv[]) {
            chi2, (unsigned long long)n_samples, chi2_threshold);
     if (chi2_pass) {
         printf("APROVADO\n");
-    } else {
-        printf("REPROVADO\n");
-        failed = 1;
+        return 0;
     }
+    printf("REPROVADO\n");
+    return 1;
+}
 
+static int run_reseed_and_throughput_tests(int is_strict) {
+    int failed = 0;
     uint8_t user_entropy[32] = {
         0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
         0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
@@ -311,6 +317,12 @@ int main(int argc, char *argv[]) {
     printf("kheiron_string (%llu): %.2f kstrings/sec (elapsed: %.4f s)\n",
            (unsigned long long)n_strings, kstr_per_sec, elapsed_str);
 
+    return failed;
+}
+
+static int run_distribution_and_shuffle_tests(int is_strict) {
+    int failed = 0;
+    struct timespec start, end;
     uint64_t fp_samples = is_strict ? 10000000ULL : 100000ULL;
     int double_bounds_ok = 1;
 
@@ -401,6 +413,11 @@ int main(int argc, char *argv[]) {
     printf("kheiron_gaussian (%llu): %.2f M/sec (elapsed: %.4f s) -> mean: %.4f, variance: %.4f\n",
            (unsigned long long)gauss_samples, mgauss_per_sec, elapsed_gauss, mean, variance);
 
+    return failed;
+}
+
+static int run_thread_tests(void) {
+    struct timespec start, end;
     pthread_t threads[THREAD_COUNT];
     thread_data_t thread_data[THREAD_COUNT];
 
@@ -443,10 +460,11 @@ int main(int argc, char *argv[]) {
     double elapsed_threads = (end.tv_sec - start.tv_sec) + (end.tv_nsec - start.tv_nsec) / 1e9;
     printf("kheiron_threads (%d threads): %s (elapsed: %.6f s)\n",
            THREAD_COUNT, threads_ok ? "APROVADO" : "REPROVADO", elapsed_threads);
-    if (!threads_ok) {
-        failed = 1;
-    }
+    return threads_ok ? 0 : 1;
+}
 
+static int run_nist_tests(int is_strict) {
+    struct timespec start, end;
     size_t nist_bits = is_strict ? 10000000ULL : 1000000ULL;
     size_t nist_bytes = nist_bits / 8;
     uint8_t *nist_buf = (uint8_t *)malloc(nist_bytes);
@@ -521,12 +539,12 @@ int main(int argc, char *argv[]) {
     printf("NIST Runs (%zu bits): p-val = %.6f, pi = %.6f -> %s\n",
            nist_bits, p_val_runs, pi, runs_ok ? "APROVADO" : "REPROVADO");
 
-    if (!monobit_ok || !runs_ok) {
-        failed = 1;
-    }
-
     free(nist_buf);
+    return (!monobit_ok || !runs_ok) ? 1 : 0;
+}
 
+static int run_crypto_and_derive_tests(void) {
+    int failed = 0;
     uint32_t rfc_state[16] = {
         0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
         0x03020100, 0x07060504, 0x0b0a0908, 0x0f0e0d0c,
@@ -603,7 +621,12 @@ int main(int argc, char *argv[]) {
 
     kheiron_ctx_wipe(&root_ctx);
     kheiron_ctx_wipe(&root_backup);
+    return failed;
+}
 
+static int run_contract_and_boundary_tests(void) {
+    int failed = 0;
+    uint8_t root_seed[32] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
     int init_ok = (kheiron_init() == 0);
     uint64_t u64_val = kheiron_u64();
     uint32_t u32_val = kheiron_u32();
@@ -689,8 +712,18 @@ int main(int argc, char *argv[]) {
     if (!tail_ok) {
         failed = 1;
     }
+    return failed;
+}
 
+static int run_avx2_and_edge_tests(void) {
+    int failed = 0;
     int equiv_ok = 1;
+    uint32_t rfc_state[16] = {
+        0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
+        0x03020100, 0x07060504, 0x0b0a0908, 0x0f0e0d0c,
+        0x13121110, 0x17161514, 0x1b1a1918, 0x1f1e1d1c,
+        0x00000001, 0x09000000, 0x4a000000, 0x00000000
+    };
     uint32_t test_state_scalar[16];
     for (int i = 0; i < 16; i++) {
         test_state_scalar[i] = rfc_state[i];
@@ -783,6 +816,30 @@ int main(int argc, char *argv[]) {
     if (!edge_ok) {
         failed = 1;
     }
+
+    return failed;
+}
+
+int main(int argc, char *argv[]) {
+    int failed = 0;
+    int is_strict = 0;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--strict") == 0) {
+            is_strict = 1;
+        }
+    }
+
+    failed |= run_bist_and_static_tests();
+    failed |= run_fork_safety_tests();
+    failed |= run_chi_square_test(is_strict);
+    failed |= run_reseed_and_throughput_tests(is_strict);
+    failed |= run_distribution_and_shuffle_tests(is_strict);
+    failed |= run_thread_tests();
+    failed |= run_nist_tests(is_strict);
+    failed |= run_crypto_and_derive_tests();
+    failed |= run_contract_and_boundary_tests();
+    failed |= run_avx2_and_edge_tests();
 
     return failed ? 1 : 0;
 }

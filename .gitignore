@@ -3,6 +3,7 @@ bench_tests
 bench_tests.exe
 examples/quickstart
 examples/quickstart.exe
+fuzz_kheiron
 *.o
 *.out
 *.exe

@@ -125,6 +125,7 @@ gcc -std=c99 -O3 -Wall -Wextra -Werror example.c -o example
 | `make bench` | Compila e executa a suíte de benchmarks de vazão e latência. |
 | `make stream` | Compila `bin/kheiron_stream` para baterias estatísticas externas (PractRand/TestU01). |
 | `make sanitizer` | Compila e executa testes sob ASan + UBSan (`-fsanitize=address,undefined`). |
+| `clang -fsanitize=fuzzer,address,undefined -I. fuzz/fuzz_kheiron.c -o fuzz_kheiron -lm -pthread` | Compila o alvo de fuzzing contínuo com libFuzzer (também executado no CI via `.github/workflows/fuzz.yml`). |
 | `make clean` | Remove todos os binários compilados e artefatos de build. |
 
 ---
