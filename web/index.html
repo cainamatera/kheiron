@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kheiron Playground</title>
+<style>
+:root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --bad:#f85149; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+header { padding:32px 20px 8px; text-align:center; }
+h1 { margin:0 0 6px; font-size:2rem; }
+header p { margin:0; color:var(--muted); }
+main { max-width:960px; margin:0 auto; padding:20px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); }
+section { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:18px; }
+section.wide { grid-column:1/-1; }
+h2 { margin:0 0 12px; font-size:1.05rem; color:var(--accent); }
+label { display:block; font-size:.85rem; color:var(--muted); margin:8px 0 4px; }
+input, select, button { font:inherit; color:var(--text); background:#0d1117; border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+button { cursor:pointer; background:#21262d; margin-top:10px; margin-right:6px; }
+button:hover { border-color:var(--accent); }
+button:disabled { opacity:.5; cursor:not-allowed; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+.out { margin-top:12px; padding:10px; background:#0d1117; border:1px solid var(--border); border-radius:6px; font-family:ui-monospace,Consolas,monospace; word-break:break-all; min-height:2.4em; }
+.badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:.85rem; margin-left:8px; }
+.badge.ok { background:rgba(63,185,80,.15); color:var(--ok); }
+.badge.bad { background:rgba(248,81,73,.15); color:var(--bad); }
+canvas { width:100%; height:220px; background:#0d1117; border:1px solid var(--border); border-radius:6px; margin-top:10px; }
+footer { text-align:center; color:var(--muted); font-size:.85rem; padding:20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kheiron Playground</h1>
+  <p>The real <code>kheiron.h</code> CSPRNG compiled to WebAssembly, running entirely in your browser.</p>
+</header>
+<main>
+  <section>
+    <h2>Built-in Self-Test</h2>
+    <button id="bist" disabled>Run kheiron_selftest()</button><span id="bistBadge"></span>
+    <div class="out" id="bistOut">Loading WebAssembly module...</div>
+  </section>
+
+  <section>
+    <h2>Hex Key Generator</h2>
+    <label for="keyLen">Key size</label>
+    <select id="keyLen"><option value="16">16 bytes</option><option value="32" selected>32 bytes</option><option value="64">64 bytes</option></select>
+    <div><button id="keyGen" disabled>Generate</button><button id="keyCopy">Copy</button></div>
+    <div class="out" id="keyOut"></div>
+  </section>
+
+  <section>
+    <h2>Token / Password Generator</h2>
+    <div class="row">
+      <div><label for="tokLen">Length</label><input id="tokLen" type="number" min="1" max="256" value="24"></div>
+      <div><label for="tokSet">Charset</label>
+        <select id="tokSet">
+          <option value="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789">Alphanumeric</option>
+          <option value="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&amp;*()-_=+">Alphanumeric + symbols</option>
+          <option value="0123456789">Digits</option>
+          <option value="0123456789abcdef">Hex</option>
+        </select></div>
+    </div>
+    <div><button id="tokGen" disabled>Generate</button><button id="tokCopy">Copy</button></div>
+    <div class="out" id="tokOut"></div>
+  </section>
+
+  <section>
+    <h2>Unbiased Range</h2>
+    <div class="row">
+      <div><label for="rMin">Min</label><input id="rMin" type="number" value="1"></div>
+      <div><label for="rMax">Max</label><input id="rMax" type="number" value="6"></div>
+    </div>
+    <button id="rRoll" disabled>Roll</button>
+    <div class="out" id="rOut"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Gaussian Histogram</h2>
+    <div class="row">
+      <div><label for="gMean">Mean</label><input id="gMean" type="number" step="any" value="0"></div>
+      <div><label for="gStd">Std. deviation</label><input id="gStd" type="number" step="any" min="0.0001" value="1"></div>
+      <div><label for="gN">Samples</label><input id="gN" type="number" min="100" max="200000" value="10000"></div>
+    </div>
+    <button id="gRun" disabled>Sample</button>
+    <div class="out" id="gOut"></div>
+    <canvas id="gCanvas" width="900" height="220"></canvas>
+  </section>
+</main>
+<footer>All randomness is produced client-side with ChaCha20 seeded from <code>crypto.getRandomValues()</code>.</footer>
+<script src="kheiron.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var api = {};
+
+  function hex(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) { s += ("0" + bytes[i].toString(16)).slice(-2); }
+    return s;
+  }
+
+  function copy(text) {
+    if (navigator.clipboard) { navigator.clipboard.writeText(text); }
+  }
+
+  function bist() {
+    var rc = api.selftest();
+    var ok = rc === 0;
+    $("bistBadge").className = "badge " + (ok ? "ok" : "bad");
+    $("bistBadge").textContent = ok ? "PASSED" : "FAILED (" + rc + ")";
+    $("bistOut").textContent = ok ? "RFC 8439 ChaCha20 vector and secure-wipe check passed (return 0)." : "Self-test returned " + rc + ".";
+  }
+
+  function keyGen() {
+    var n = parseInt($("keyLen").value, 10);
+    var ptr = Module._malloc(n);
+    var rc = api.fill(ptr, n);
+    $("keyOut").textContent = rc === 0 ? hex(Module.HEAPU8.slice(ptr, ptr + n)) : "kheiron_fill failed (" + rc + ")";
+    Module._free(ptr);
+  }
+
+  function tokGen() {
+    var n = Math.max(1, Math.min(256, parseInt($("tokLen").value, 10) || 1));
+    var set = $("tokSet").value;
+    var setLen = Module.lengthBytesUTF8(set) + 1;
+    var setPtr = Module._malloc(setLen);
+    var outPtr = Module._malloc(n + 1);
+    Module.stringToUTF8(set, setPtr, setLen);
+    var rc = api.string(outPtr, n, setPtr);
+    $("tokOut").textContent = rc === 0 ? Module.UTF8ToString(outPtr) : "kheiron_string failed (" + rc + ")";
+    Module._free(setPtr);
+    Module._free(outPtr);
+  }
+
+  function roll() {
+    var lo = parseInt($("rMin").value, 10);
+    var hi = parseInt($("rMax").value, 10);
+    if (isNaN(lo) || isNaN(hi) || lo < 0 || hi < lo) {
+      $("rOut").textContent = "Enter integers with 0 <= min <= max.";
+      return;
+    }
+    $("rOut").textContent = String(api.range(lo, hi) >>> 0);
+  }
+
+  function gauss() {
+    var mean = parseFloat($("gMean").value);
+    var std = parseFloat($("gStd").value);
+    var n = Math.max(100, Math.min(200000, parseInt($("gN").value, 10) || 10000));
+    if (isNaN(mean) || isNaN(std) || std <= 0) {
+      $("gOut").textContent = "Enter a valid mean and a positive standard deviation.";
+      return;
+    }
+    var vals = new Float64Array(n);
+    var sum = 0, sumSq = 0;
+    for (var i = 0; i < n; i++) {
+      var g = api.gauss(mean, std);
+      vals[i] = g; sum += g; sumSq += g * g;
+    }
+    var m = sum / n;
+    var v = (sumSq - sum * sum / n) / (n - 1);
+    $("gOut").textContent = "n=" + n + "  mean=" + m.toFixed(4) + "  variance=" + v.toFixed(4) + "  (expected " + mean + ", " + (std * std).toFixed(4) + ")";
+    draw(vals, mean, std);
+  }
+
+  function draw(vals, mean, std) {
+    var canvas = $("gCanvas");
+    var ctx = canvas.getContext("2d");
+    var bins = 60;
+    var lo = mean - 4 * std, hi = mean + 4 * std;
+    var counts = new Array(bins).fill(0);
+    for (var i = 0; i < vals.length; i++) {
+      var b = Math.floor((vals[i] - lo) / (hi - lo) * bins);
+      if (b >= 0 && b < bins) { counts[b]++; }
+    }
+    var max = Math.max.apply(null, counts);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var w = canvas.width / bins;
+    ctx.fillStyle = "#58a6ff";
+    for (var j = 0; j < bins; j++) {
+      var h = max ? counts[j] / max * (canvas.height - 10) : 0;
+      ctx.fillRect(j * w + 1, canvas.height - h, w - 2, h);
+    }
+  }
+
+  function enable() {
+    ["bist", "keyGen", "tokGen", "rRoll", "gRun"].forEach(function (id) { $(id).disabled = false; });
+  }
+
+  Module.onRuntimeInitialized = function () {
+    api.selftest = Module.cwrap("wasm_selftest", "number", []);
+    api.fill = Module.cwrap("wasm_fill", "number", ["number", "number"]);
+    api.string = Module.cwrap("wasm_string", "number", ["number", "number", "number"]);
+    api.range = Module.cwrap("wasm_range_u32", "number", ["number", "number"]);
+    api.gauss = Module.cwrap("wasm_gaussian", "number", ["number", "number"]);
+    enable();
+    $("bist").addEventListener("click", bist);
+    $("keyGen").addEventListener("click", keyGen);
+    $("keyCopy").addEventListener("click", function () { copy($("keyOut").textContent); });
+    $("tokGen").addEventListener("click", tokGen);
+    $("tokCopy").addEventListener("click", function () { copy($("tokOut").textContent); });
+    $("rRoll").addEventListener("click", roll);
+    $("gRun").addEventListener("click", gauss);
+    bist();
+    keyGen();
+    tokGen();
+    gauss();
+  };
+})();
+</script>
+</body>
+</html>
+

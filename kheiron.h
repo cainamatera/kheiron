@@ -149,6 +149,16 @@ KHEIRON_API int kheiron_os_entropy(void *buf, size_t len) {
     }
     kheiron_secure_wipe(buf, len);
     return -1;
+#elif defined(__EMSCRIPTEN__)
+    while (acquired < len) {
+        size_t chunk = (len - acquired) < 256 ? (len - acquired) : 256;
+        if (getentropy(p + acquired, chunk) != 0) {
+            kheiron_secure_wipe(buf, len);
+            return -1;
+        }
+        acquired += chunk;
+    }
+    return 0;
 #elif defined(__APPLE__) || defined(__MACH__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
     arc4random_buf(p, len);
     return 0;
@@ -472,7 +482,7 @@ static KHEIRON_THREAD_LOCAL uint32_t kheiron_state[16];
 static KHEIRON_THREAD_LOCAL int kheiron_initialized = 0;
 static KHEIRON_THREAD_LOCAL int kheiron_bist_passed = 0;
 static KHEIRON_THREAD_LOCAL size_t kheiron_bytes_generated = 0;
-#if defined(__unix__) || defined(__APPLE__) || defined(__HAIKU__)
+#if (defined(__unix__) || defined(__APPLE__) || defined(__HAIKU__)) && !defined(__EMSCRIPTEN__)
 static pthread_once_t kheiron_atfork_once = PTHREAD_ONCE_INIT;
 
 static void kheiron_atfork_child(void) {
@@ -580,7 +590,7 @@ static inline int kheiron_init_state(void) {
     kheiron_state[14] = (uint32_t)(t2 & 0xFFFFFFFF);
     kheiron_state[15] = (uint32_t)(t2 >> 32);
 
-#if defined(__unix__) || defined(__APPLE__) || defined(__HAIKU__)
+#if (defined(__unix__) || defined(__APPLE__) || defined(__HAIKU__)) && !defined(__EMSCRIPTEN__)
     (void)pthread_once(&kheiron_atfork_once, kheiron_register_atfork);
 #endif
 

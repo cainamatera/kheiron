@@ -85,7 +85,7 @@ static int run_bist_and_static_tests(void) {
 }
 
 #if !defined(_WIN32) && !defined(_WIN64)
-static int run_fork_safety_tests(void) {
+static int run_fork_global_test(void) {
     int failed = 0;
     int fork_ok = 0;
     int fds[2];
@@ -123,6 +123,11 @@ static int run_fork_safety_tests(void) {
         failed = 1;
     }
 
+    return failed;
+}
+
+static int run_fork_ctx_stack_test(void) {
+    int failed = 0;
     int ctx_fork_ok = 0;
     int ctx_fds[2];
     if (pipe(ctx_fds) == 0) {
@@ -161,6 +166,11 @@ static int run_fork_safety_tests(void) {
         failed = 1;
     }
 
+    return failed;
+}
+
+static int run_fork_ctx_heap_test(void) {
+    int failed = 0;
     int ctx_heap_fork_ok = 0;
     int heap_fds[2];
     if (pipe(heap_fds) == 0) {
@@ -212,6 +222,14 @@ static int run_fork_safety_tests(void) {
     if (!ctx_heap_fork_ok) {
         failed = 1;
     }
+    return failed;
+}
+
+static int run_fork_safety_tests(void) {
+    int failed = 0;
+    failed |= run_fork_global_test();
+    failed |= run_fork_ctx_stack_test();
+    failed |= run_fork_ctx_heap_test();
     return failed;
 }
 #else
@@ -715,7 +733,7 @@ static int run_contract_and_boundary_tests(void) {
     return failed;
 }
 
-static int run_avx2_and_edge_tests(void) {
+static int run_avx2_equiv_test(void) {
     int failed = 0;
     int equiv_ok = 1;
     uint32_t rfc_state[16] = {
@@ -780,6 +798,11 @@ static int run_avx2_and_edge_tests(void) {
         failed = 1;
     }
 
+    return failed;
+}
+
+static int run_edge_case_tests(void) {
+    int failed = 0;
     char edge_str[8];
     int edge_str_ok = (kheiron_string(NULL, 4, "ab") == -1) &&
                       (kheiron_string(edge_str, 0, "ab") == -1) &&
@@ -839,7 +862,8 @@ int main(int argc, char *argv[]) {
     failed |= run_nist_tests(is_strict);
     failed |= run_crypto_and_derive_tests();
     failed |= run_contract_and_boundary_tests();
-    failed |= run_avx2_and_edge_tests();
+    failed |= run_avx2_equiv_test();
+    failed |= run_edge_case_tests();
 
     return failed ? 1 : 0;
 }

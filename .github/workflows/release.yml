@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions: read-all
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5
+
+      - name: Package release
+        run: |
+          mkdir -p dist
+          tar -czf "dist/kheiron-${GITHUB_REF_NAME}.tar.gz" kheiron.h LICENSE README.md README.pt-BR.md
+          cp kheiron.h dist/kheiron.h
+          cd dist
+          sha256sum "kheiron-${GITHUB_REF_NAME}.tar.gz" kheiron.h > SHA256SUMS
+
+      - name: Sign artifacts
+        working-directory: dist
+        run: |
+          for f in "kheiron-${GITHUB_REF_NAME}.tar.gz" kheiron.h SHA256SUMS; do
+            cosign sign-blob --yes "$f" --output-signature "$f.sig" --output-certificate "$f.pem"
+          done
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes
+
