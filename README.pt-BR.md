@@ -6,8 +6,11 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16676/badge)](https://www.bestpractices.dev/projects/16676)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/cainamatera/kheiron/badge)](https://scorecard.dev/viewer/?uri=github.com/cainamatera/kheiron)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Live Playground](https://img.shields.io/badge/Live%20Playground-WebAssembly-654ff0.svg)](https://cainamatera.github.io/kheiron/)
 
 O **Kheiron** é um Gerador de Números Pseudo-Aleatórios Criptograficamente Seguro (CSPRNG) *single-header* em C99/C11 sem dependências de terceiros. É construído sobre a cifra de fluxo **ChaCha20** de 20 rounds (função de bloco verificada contra **RFC 8439**; gerador de fluxo com contador de 64 bits e nonce de 64 bits) com **vetorização paralela AVX2 de 8 blocos (~2,5 GB/s)**, despacho dinâmico via CPUID em runtime e fallback escalar portátil.
+
+> Teste direto no navegador (sem instalar ou compilar nada): **[Playground Interativo em WebAssembly](https://cainamatera.github.io/kheiron/)**
 
 ---
 

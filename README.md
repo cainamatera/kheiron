@@ -6,8 +6,11 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16676/badge)](https://www.bestpractices.dev/projects/16676)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/cainamatera/kheiron/badge)](https://scorecard.dev/viewer/?uri=github.com/cainamatera/kheiron)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Live Playground](https://img.shields.io/badge/Live%20Playground-WebAssembly-654ff0.svg)](https://cainamatera.github.io/kheiron/)
 
 **Kheiron** is a single-header Cryptographically Secure Pseudo-Random Number Generator (CSPRNG) written in C99/C11 with zero third-party dependencies. It is built on the 20-round **ChaCha20** stream cipher (block function verified against **RFC 8439**; stream generator uses a 64-bit block counter and 64-bit nonce layout) with **8-block parallel AVX2 vectorization (~2.5 GB/s)**, runtime CPUID dispatch, and a portable scalar fallback.
+
+> Try it directly in your browser (no install or build required): **[Live WebAssembly Playground](https://cainamatera.github.io/kheiron/)**
 
 ---
 
