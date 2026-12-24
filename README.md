@@ -1,6 +1,6 @@
 > [Versão em Português](README.pt-BR.md)
 
-# Kheiron v2.0.1 — High-Performance Single-Header C99 CSPRNG with AVX2 Vectorization
+# Kheiron v2.1.0 — High-Performance Single-Header C99 CSPRNG with AVX2 Vectorization
 
 [![CI](https://github.com/cainamatera/kheiron/actions/workflows/ci.yml/badge.svg)](https://github.com/cainamatera/kheiron/actions/workflows/ci.yml)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16676/badge)](https://www.bestpractices.dev/projects/16676)
@@ -31,7 +31,7 @@
 
 Measured on Linux `x86_64` (AVX2 enabled, with automatic 1 MB rekeying active):
 
-| Metric | Kheiron v2.0.1 |
+| Metric | Kheiron v2.0.1 (baseline) |
 | :--- | :---: |
 | **Small-Chunk Latency (64 B)** | **~455 MB/s** |
 | **Continuous Vector Throughput (1 KB)** | **~2,518 MB/s** |

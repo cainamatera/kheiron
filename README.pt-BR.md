@@ -1,6 +1,6 @@
 > [English Version](README.md)
 
-# Kheiron v2.0.1 — CSPRNG Single-Header C99 de Alta Performance com Vetorização AVX2
+# Kheiron v2.1.0 — CSPRNG Single-Header C99 de Alta Performance com Vetorização AVX2
 
 [![CI](https://github.com/cainamatera/kheiron/actions/workflows/ci.yml/badge.svg)](https://github.com/cainamatera/kheiron/actions/workflows/ci.yml)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16676/badge)](https://www.bestpractices.dev/projects/16676)
@@ -31,7 +31,7 @@ O **Kheiron** é um Gerador de Números Pseudo-Aleatórios Criptograficamente Se
 
 Medido em Linux `x86_64` (AVX2 habilitado, com rotação automática a cada 1 MB):
 
-| Métrica | Kheiron v2.0.1 |
+| Métrica | Kheiron v2.0.1 (baseline) |
 | :--- | :---: |
 | **Latência de Blocos Pequenos (64 B)** | **~455 MB/s** |
 | **Throughput Vetorial Contínuo (1 KB)** | **~2.518 MB/s** |

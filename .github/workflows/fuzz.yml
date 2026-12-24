@@ -5,6 +5,8 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  schedule:
+    - cron: '0 3 * * 0'
   workflow_dispatch:
 
 permissions: read-all
@@ -18,7 +20,8 @@ jobs:
           persist-credentials: false
 
       - name: Build and run libFuzzer
+        env:
+          FUZZ_TIME: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '120' || '15' }}
         run: |
           clang -std=c99 -O2 -g -fsanitize=fuzzer,address,undefined -Wall -Wextra -Wpedantic -Werror -Wno-c11-extensions -I. fuzz/fuzz_kheiron.c -o fuzz_kheiron -lm -pthread
-          ./fuzz_kheiron -max_total_time=15
-
+          ./fuzz_kheiron -max_total_time="${FUZZ_TIME}"

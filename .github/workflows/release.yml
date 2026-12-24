@@ -7,11 +7,13 @@ on:
 permissions: read-all
 
 jobs:
-  release:
+  build-and-sign:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       id-token: write
+    outputs:
+      hashes: ${{ steps.hash.outputs.hashes }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -34,9 +36,47 @@ jobs:
             cosign sign-blob --yes "$f" --output-signature "$f.sig" --output-certificate "$f.pem"
           done
 
+      - name: Compute SLSA subjects
+        id: hash
+        working-directory: dist
+        run: |
+          echo "hashes=$(sha256sum "kheiron-${GITHUB_REF_NAME}.tar.gz" kheiron.h | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1
+        with:
+          name: release-dist
+          path: dist
+
+  provenance:
+    needs: [ build-and-sign ]
+    permissions:
+      actions: read
+      id-token: write
+      contents: write
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: "${{ needs.build-and-sign.outputs.hashes }}"
+      provenance-name: "kheiron-${{ github.ref_name }}.intoto.jsonl"
+      upload-assets: false
+
+  publish:
+    needs: [ build-and-sign, provenance ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-dist
+          path: dist
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: "kheiron-${{ github.ref_name }}.intoto.jsonl"
+          path: dist
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes
-
