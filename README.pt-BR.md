@@ -7,35 +7,40 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/cainamatera/kheiron/badge)](https://scorecard.dev/viewer/?uri=github.com/cainamatera/kheiron)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-O **Kheiron** é um Gerador de Números Pseudo-Aleatórios Criptograficamente Seguro (CSPRNG) *single-header* e sem dependências, escrito em C99/C11, construído sobre a cifra de fluxo **ChaCha20** de 20 rounds (**RFC 8439**) com **vetorização paralela AVX2 de 8 blocos (~2,5 GB/s)**, despacho dinâmico via CPUID em runtime e fallback escalar portátil em C99 puro para qualquer arquitetura (ARM, RISC-V, x86 legado) sem exigir flags globais de compilação.
+O **Kheiron** é um Gerador de Números Pseudo-Aleatórios Criptograficamente Seguro (CSPRNG) *single-header* em C99/C11 sem dependências de terceiros. É construído sobre a cifra de fluxo **ChaCha20** de 20 rounds (função de bloco verificada contra **RFC 8439**; gerador de fluxo com contador de 64 bits e nonce de 64 bits) com **vetorização paralela AVX2 de 8 blocos (~2,5 GB/s)**, despacho dinâmico via CPUID em runtime e fallback escalar portátil.
 
 ---
 
 ## Recursos Principais
 
 - **Motor Vetorial AVX2 de 8 Blocos Paralelos**: Processa 512 bytes por iteração usando 16 registradores `__m256i` em CPUs `x86_64` compatíveis, com operações seguras de leitura/escrita desalinhadas.
-- **Despacho Dinâmico via CPUID**: Detecta suporte a AVX2 automaticamente em tempo de execução via `__builtin_cpu_supports("avx2")` e alterna de forma transparente para execução escalar portátil em C99.
-- **Active Forward Secrecy**: Rotação automática obrigatória de chave a cada 1 MB de saída gerada (`kheiron_rotate_key`), impedindo recuperação retrospectiva mesmo se o estado interno for comprometido posteriormente.
-- **Entropia Fail-Closed do SO**: Dependência estrita dos CSPRNGs do sistema operacional (`getrandom`, `/dev/urandom`, `arc4random_buf`, `BCryptGenRandom`) — inicialização e reseed abortam com `-1` em caso de falha de entropia, nunca degradando silenciosamente para fontes fracas.
+- **Despacho Dinâmico via CPUID**: Detecta suporte a AVX2 automaticamente em tempo de execução via `__builtin_cpu_supports("avx2")` e alterna de forma transparente para execução escalar portátil.
+- **Rekeying Periódico (Backtracking Resistance)**: Rotação automática de chave a cada 1 MB de saída gerada (`kheiron_rotate_key`), impedindo recuperação de saídas anteriores mesmo se o estado interno for comprometido posteriormente.
+- **Entropia Fail-Closed do SO**: Dependência estrita dos CSPRNGs do sistema operacional (`getrandom`, `/dev/urandom`, `arc4random_buf`, `BCryptGenRandom`). Inicialização e reseed retornam `-1` em falha; funções de conveniência (`kheiron_u32`, `kheiron_u64`, `kheiron_range_u64`, `kheiron_uniform_double`, `kheiron_uniform_float`) chamam `abort()` se a inicialização ou geração falhar. O modo `KHEIRON_NO_OS_ENTROPY` é estritamente experimental/não-criptográfico para ambientes sem SO.
 - **Amostragem Sem Viés**: Método de rejeição por multiplicação de 128 bits de Daniel Lemire (`__uint128_t`) para inteiros sem *modulo bias* e mapeamento exato de mantissa IEEE 754 (`[0.0, 1.0)`).
-- **Sanitização de Memória Resistente a DSE**: `kheiron_secure_wipe` utiliza ponteiros `volatile` e barreiras de memória do compilador para impedir *Dead Store Elimination* sob `-O2`/`-O3`.
-- **Resiliência a Fork e TLS Lock-Free**: Handlers `pthread_atfork` para reseed no processo filho (sem chamadas `madvise` arriscadas em ponteiros arbitrários de pilha/heap) e estado global thread-local (`KHEIRON_THREAD_LOCAL`) além de contextos explícitos `kheiron_ctx_t`.
-- **Aleatoriedade Empírica Comprovada**: Verificado com PractRand v0.94 até 1 Terabyte (`2^40` bytes) com zero anomalias estatísticas em todos os 397 testes. Veja [docs/statistical_validation.md](docs/statistical_validation.md).
+- **Sanitização de Memória Resistente a DSE**: `kheiron_secure_wipe` utiliza escritas `volatile` e barreiras de memória do compilador (`SecureZeroMemory` no MSVC) para impedir *Dead Store Elimination* sob `-O2`/`-O3`.
+- **Resiliência a Fork e TLS Lock-Free**: Handlers `pthread_atfork` para reseed no processo filho e estado global thread-local (`KHEIRON_THREAD_LOCAL`) além de contextos explícitos `kheiron_ctx_t`.
+- **Validação Estatística Empírica**: Verificado com PractRand v0.94 até 1 TiB (`2^40` bytes) com zero anomalias em todos os 397 testes, validando uniformidade estatística e ausência de bugs de implementação. Veja [docs/statistical_validation.md](docs/statistical_validation.md).
 
 ---
 
-## Benchmark Comparativo Empírico (Kheiron vs. OpenSSL `RAND_bytes`)
+## Performance e Pegada Binária
 
-Medido em Linux `x86_64` (AVX2 habilitado, com rotação ativa de *forward secrecy* a cada 1 MB):
+Medido em Linux `x86_64` (AVX2 habilitado, com rotação automática a cada 1 MB):
 
-| Métrica | Kheiron v2.0.1 | OpenSSL (`RAND_bytes`) | Vantagem Relativa |
-| :--- | :---: | :---: | :---: |
-| **Latência de Blocos Pequenos (64 B)** | **~455 MB/s** | ~128–144 MB/s | **3,16x–3,54x mais rápido** |
-| **Throughput Vetorial Contínuo (1 KB)** | **~2.518 MB/s** | ~1.478 MB/s | **1,70x mais rápido** |
-| **Pegada Binária** | **~35 KB** (estático/amalgamado) | ~7,76 MB (`libcrypto.so.3` + deps) | **~226x menor** |
-| **Dependências Dinâmicas (`.so`)** | **0 (Zero)** | 10 objetos compartilhados mapeados | **Zero dependências** |
+| Métrica | Kheiron v2.0.1 |
+| :--- | :---: |
+| **Latência de Blocos Pequenos (64 B)** | **~455 MB/s** |
+| **Throughput Vetorial Contínuo (1 KB)** | **~2.518 MB/s** |
+| **Pegada Binária Estática** | **~35 KB** |
+| **Dependências de Terceiros** | **0 (Zero)** (apenas `libm` e `pthread` em POSIX, `bcrypt` no Windows) |
 
-Veja [BENCHMARK.pt-BR.md](BENCHMARK.pt-BR.md) para a metodologia completa de medição.
+---
+
+## Plataformas e Compiladores Suportados
+
+- **Compiladores**: GCC e Clang (`-std=c99` e `-std=c11`) em alvos 64-bit (`x86_64`, `arm64`). Utiliza `__uint128_t` e `__builtin_clz`.
+- **Sistemas Operacionais**: Linux, macOS (Darwin) e Windows (MinGW-w64).
 
 ---
 
@@ -66,7 +71,10 @@ int main(void) {
     uint64_t roll = kheiron_range_u64(1, 6);
     double unit = kheiron_uniform_double();
     char token[17];
-    kheiron_string(token, sizeof(token), KHEIRON_CHARSET_ALNUM);
+    const char charset[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    if (kheiron_string(token, 16, charset) != 0) {
+        return 1;
+    }
 
     printf("Roll: %llu | Uniform: %.8f | Token: %s\n",
            (unsigned long long)roll, unit, token);
@@ -79,40 +87,55 @@ int main(void) {
 Compile de forma limpa com C99:
 
 ```bash
-gcc -std=c99 -O3 -Wall -Wextra -Werror example.c -o example
+gcc -std=c99 -O2 -Wall -Wextra -Wpedantic -Werror example.c -o example -lm -pthread
 ```
 
 ---
 
 ## Referência da API
 
-### Inicialização e Contextos
+### Inicialização e Contextos Explícitos
 
 | Função | Descrição |
 | :--- | :--- |
-| `int kheiron_ctx_init(kheiron_ctx_t *ctx)` | Inicializa um contexto explícito com entropia fail-closed do SO (`0` em sucesso, `-1` em falha). |
-| `int kheiron_ctx_reseed(kheiron_ctx_t *ctx)` | Força o reseed imediato de um contexto explícito a partir da entropia do SO. |
-| `void kheiron_ctx_fill(kheiron_ctx_t *ctx, void *buf, size_t len)` | Preenche `buf` com `len` bytes criptograficamente seguros usando `ctx`. |
+| `int kheiron_init(void)` | Inicializa explicitamente o estado global thread-local e executa o BIST (`0` em sucesso, `-1` em falha). |
+| `int kheiron_selftest(void)` | Executa o auto-teste embutido (vetor RFC 8439 do bloco ChaCha20 + validação de `kheiron_secure_wipe`; retorna `0`, `-1` ou `-2`). |
+| `int kheiron_ctx_init(kheiron_ctx_t *ctx, const void *seed, size_t seed_len)` | Inicializa um contexto explícito com semente fornecida ou entropia fail-closed do SO (`0` em sucesso, `-1` em falha). |
+| `int kheiron_ctx_fill(kheiron_ctx_t *ctx, void *buf, size_t len)` | Preenche `buf` com `len` bytes usando `ctx` (`0` em sucesso, `-1` em argumentos inválidos). |
 | `void kheiron_ctx_wipe(kheiron_ctx_t *ctx)` | Limpa de forma segura todo o estado interno de chave/nonce/contador de `ctx`. |
+| `int kheiron_derive(kheiron_ctx_t *ctx, void *out, size_t out_len, const void *info, size_t info_len)` | Deriva bytes com separação de domínio a partir de `ctx` sem alterar `ctx` (`0` em sucesso, `-1` em falha). |
 
 ### Geração Global e Utilitários
 
 | Função | Descrição |
 | :--- | :--- |
-| `int kheiron_fill(void *buf, size_t len)` | Preenche `buf` com `len` bytes usando o contexto global thread-local. |
-| `uint32_t kheiron_u32(void)` / `uint64_t kheiron_u64(void)` | Retorna um inteiro sem sinal uniforme de 32 ou 64 bits. |
-| `uint64_t kheiron_range_u64(uint64_t min, uint64_t max)` | Inteiro uniforme sem viés em `[min, max]` usando o método de 128 bits de Lemire. |
-| `double kheiron_uniform_double(void)` | `double` IEEE 754 sem viés em `[0.0, 1.0)` (mantissa de 53 bits). |
-| `float kheiron_uniform_float(void)` | `float` IEEE 754 sem viés em `[0.0f, 1.0f)` (mantissa de 24 bits). |
-| `void kheiron_string(char *out, size_t len, const char *charset)` | Gera uma string aleatória terminada em nulo com `len - 1` caracteres de `charset`. |
+| `int kheiron_fill(void *buf, size_t len)` | Preenche `buf` com `len` bytes usando o contexto global thread-local (`0` em sucesso, `-1` em falha). |
+| `int kheiron_reseed(const void *user_entropy, size_t len)` | Mistura entropia do chamador com nova entropia do SO no estado thread-local (`0` em sucesso, `-1` em falha). |
+| `uint32_t kheiron_u32(void)` / `uint64_t kheiron_u64(void)` | Retorna um inteiro sem sinal uniforme de 32 ou 64 bits (chama `abort()` em falha de entropia/BIST). |
+| `uint64_t kheiron_range_u64(uint64_t min, uint64_t max)` | Inteiro uniforme sem viés em `[min, max]` usando o método de 128 bits de Lemire (chama `abort()` em falha). |
+| `double kheiron_uniform_double(void)` | `double` IEEE 754 sem viés em `[0.0, 1.0)` (mantissa de 53 bits; chama `abort()` em falha). |
+| `float kheiron_uniform_float(void)` | `float` IEEE 754 sem viés em `[0.0f, 1.0f)` (mantissa de 24 bits; chama `abort()` em falha). |
+| `int kheiron_string(char *dest, size_t len, const char *charset)` | Gera `len` caracteres de `charset` mais `\0` (exige `dest` com ao menos `len + 1` bytes; retorna `0` ou `-1`). |
+| `int kheiron_shuffle(void *base, size_t nmemb, size_t size)` | Embaralhamento Fisher-Yates sem viés (`0` em sucesso, `-1` em argumentos inválidos). |
+| `double kheiron_gaussian(double mean, double stddev)` | Amostragem de distribuição normal via método polar de Marsaglia. |
 
 ### Primitivas de Segurança
 
 | Função | Descrição |
 | :--- | :--- |
-| `void kheiron_secure_wipe(void *ptr, size_t len)` | Zeragem de memória resistente a DSE com escritas `volatile` e barreiras de compilador. |
-| `void kheiron_rotate_key(kheiron_ctx_t *ctx)` | Rotaciona a chave e reinicia o contador para *forward secrecy* ativo (automático a cada 1 MB). |
-| `int kheiron_bist(void)` | Executa o auto-teste embutido contra o vetor oficial ChaCha20 da RFC 8439. |
+| `void kheiron_secure_wipe(void *v, size_t n)` | Zeragem de memória resistente a DSE com escritas `volatile` e barreiras de compilador. |
+| `int kheiron_os_entropy(void *buf, size_t len)` | Lê `len` bytes diretamente do CSPRNG do SO (`0` em sucesso, `-1` em falha). |
+| `int kheiron_consttime_cmp(const void *a, const void *b, size_t len)` | Comparação de buffers em tempo constante (`0` se iguais, `1` se diferentes, `-1` em argumentos inválidos). |
+| `uint32_t kheiron_consttime_select_u32(uint32_t mask, uint32_t a, uint32_t b)` | Seleção em tempo constante sem desvios (`(mask & a) \| (~mask & b)`). |
+| `uint64_t kheiron_rdtsc(void)` / `uint64_t kheiron_jitter_sample(void)` | Leitura do contador de ciclos de hardware e amostragem de jitter de temporização. |
+
+---
+
+## Modelo de Ameaças e Status de Auditoria
+
+- **Status de Auditoria**: O Kheiron **não** passou por auditoria criptográfica formal de terceiros.
+- **No Escopo**: Proteção contra estado fraco/não inicializado (entropia fail-closed do SO + BIST), *modulo bias*, *Dead Store Elimination* em material de chave, canais laterais básicos de temporização em `kheiron_consttime_cmp` e clonagem de estado após `fork()` POSIX.
+- **Fora do Escopo**: Canais laterais físicos (energia/EM), snapshots/clonagem de VM, syscalls `clone()` diretas que ignorem `pthread_atfork` e o modo `KHEIRON_NO_OS_ENTROPY`.
 
 ---
 

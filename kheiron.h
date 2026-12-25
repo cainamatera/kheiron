@@ -72,6 +72,7 @@ KHEIRON_API uint32_t kheiron_consttime_select_u32(uint32_t mask, uint32_t a, uin
 #if defined(KHEIRON_IMPLEMENTATION) || defined(KHEIRON_STATIC)
 
 #include <math.h>
+#include <stdlib.h>
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(KHEIRON_NO_AVX2)
     #define KHEIRON_HAVE_AVX2 1
@@ -252,8 +253,8 @@ KHEIRON_API void kheiron_secure_wipe(void *v, size_t n) {
         return;
     }
     volatile uint8_t *p = (volatile uint8_t *)v;
-    while (n--) {
-        *p++ = 0;
+    for (size_t i = 0; i < n; i++) {
+        p[i] = 0;
     }
 #if defined(__GNUC__) || defined(__clang__)
     __asm__ __volatile__("" : : "r"(v) : "memory");
@@ -971,7 +972,11 @@ KHEIRON_API int kheiron_string(char *dest, size_t len, const char *charset) {
     for (size_t i = 0; i < len; i++) {
         for (;;) {
             if (batch_idx >= 64) {
-                kheiron_fill(batch, sizeof(batch));
+                if (kheiron_fill(batch, sizeof(batch)) != 0) {
+                    kheiron_secure_wipe(batch, sizeof(batch));
+                    dest[0] = '\0';
+                    return -1;
+                }
                 batch_idx = 0;
             }
             uint8_t raw = batch[batch_idx++];
@@ -997,7 +1002,7 @@ KHEIRON_API uint64_t kheiron_range_u64(uint64_t min, uint64_t max) {
     if (s == 0) {
         uint64_t val = 0;
         if (kheiron_fill(&val, sizeof(val)) != 0) {
-            return min;
+            abort();
         }
         return val;
     }
@@ -1006,7 +1011,7 @@ KHEIRON_API uint64_t kheiron_range_u64(uint64_t min, uint64_t max) {
     for (;;) {
         uint64_t x = 0;
         if (kheiron_fill(&x, sizeof(x)) != 0) {
-            return min;
+            abort();
         }
         __uint128_t m = (__uint128_t)x * (__uint128_t)s;
         uint64_t l = (uint64_t)m;
@@ -1019,7 +1024,7 @@ KHEIRON_API uint64_t kheiron_range_u64(uint64_t min, uint64_t max) {
 KHEIRON_API double kheiron_uniform_double(void) {
     uint64_t r = 0;
     if (kheiron_fill(&r, sizeof(r)) != 0) {
-        return 0.0;
+        abort();
     }
     return (double)(r >> 11) * 0x1.0p-53;
 }
@@ -1027,7 +1032,7 @@ KHEIRON_API double kheiron_uniform_double(void) {
 KHEIRON_API float kheiron_uniform_float(void) {
     uint32_t r = 0;
     if (kheiron_fill(&r, sizeof(r)) != 0) {
-        return 0.0f;
+        abort();
     }
     return (float)(r >> 8) * 0x1.0p-24f;
 }
@@ -1117,13 +1122,17 @@ KHEIRON_API int kheiron_init(void) {
 
 KHEIRON_API uint64_t kheiron_u64(void) {
     uint64_t val = 0;
-    kheiron_fill(&val, sizeof(val));
+    if (kheiron_fill(&val, sizeof(val)) != 0) {
+        abort();
+    }
     return val;
 }
 
 KHEIRON_API uint32_t kheiron_u32(void) {
     uint32_t val = 0;
-    kheiron_fill(&val, sizeof(val));
+    if (kheiron_fill(&val, sizeof(val)) != 0) {
+        abort();
+    }
     return val;
 }
 
