@@ -25,14 +25,14 @@ jobs:
 
       - name: Setup MinGW on Windows (GCC)
         if: runner.os == 'Windows' && matrix.compiler == 'gcc'
-        uses: msys2/setup-msys2@d44ca8e88d8b43d56cf5670f91747359d5537f97 # v2.26.0
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           update: true
           install: mingw-w64-x86_64-gcc mingw-w64-x86_64-make
 
       - name: Setup MinGW on Windows (Clang)
         if: runner.os == 'Windows' && matrix.compiler == 'clang'
-        uses: msys2/setup-msys2@d44ca8e88d8b43d56cf5670f91747359d5537f97 # v2.26.0
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           update: true
           install: mingw-w64-x86_64-clang mingw-w64-x86_64-make
